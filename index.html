@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- Author: Minakus -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pausegone: text that vanishes when you pause</title>
+<meta name="description" content="Make a video whose text is visible only while it plays.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="web/style.css">
+</head>
+<body>
+<main>
+  <section class="stage" aria-label="Preview">
+    <canvas id="screen" role="img" aria-label="Moving static that hides your text or logo"></canvas>
+    <button id="toggle" type="button">Pause</button>
+    <p id="hint" role="status"></p>
+  </section>
+
+  <section class="panel" aria-label="Settings">
+    <h1>Pause it and the words are gone.</h1>
+    <p class="warning"><strong>Moving static can make people dizzy or sick,</strong> and flicker can trigger seizures in
+      people with photosensitive epilepsy. Stop if it feels bad, and warn your viewers before they press play.</p>
+
+    <fieldset>
+      <legend>What to hide</legend>
+      <label for="text">Text</label>
+      <textarea id="text" rows="2" maxlength="120" spellcheck="false">HELLO</textarea>
+      <div class="row">
+        <label class="button" for="logo">Use a logo<input id="logo" type="file" accept="image/*"></label>
+        <span id="logo-name"></span>
+        <button id="logo-clear" type="button" hidden>Remove logo</button>
+      </div>
+      <p id="shape-note" class="note" role="status" hidden></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Frame</legend>
+      <div class="row choices">
+        <label><input type="radio" name="ratio" value="9:16" checked>9:16</label>
+        <label><input type="radio" name="ratio" value="1:1">1:1</label>
+        <label><input type="radio" name="ratio" value="16:9">16:9</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Static</legend>
+      <div class="row">
+        <button id="preset-social" type="button">Safe for social</button>
+        <button id="preset-fine" type="button">Fine detail</button>
+      </div>
+      <label for="grain">Grain size <output id="grain-size" for="grain"></output></label>
+      <input id="grain" type="range" min="0" max="9" step="1">
+      <span class="label" id="speed-label">Speed</span>
+      <div class="row choices" role="group" aria-labelledby="speed-label">
+        <label><input type="radio" name="hold" value="3" checked>Calm</label>
+        <label><input type="radio" name="hold" value="2">Medium</label>
+        <label><input type="radio" name="hold" value="1">Fast</label>
+      </div>
+      <span class="label" id="direction-label">Text moves</span>
+      <div class="row choices" role="group" aria-labelledby="direction-label">
+        <label><input type="radio" name="direction" value="up" checked>Up</label>
+        <label><input type="radio" name="direction" value="down">Down</label>
+        <label><input type="radio" name="direction" value="left">Left</label>
+        <label><input type="radio" name="direction" value="right">Right</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Colors</legend>
+      <div class="row">
+        <button type="button" class="pair" data-pair="#1b2a41 #f4d35e" aria-label="Navy and yellow"></button>
+        <button type="button" class="pair" data-pair="#5b1647 #ffc2d1" aria-label="Plum and pink"></button>
+        <button type="button" class="pair" data-pair="#0b4f4a #b8f0d8" aria-label="Pine and mint"></button>
+        <button type="button" class="pair" data-pair="#202020 #e6e6e6" aria-label="Black and white"></button>
+        <label>Dark <input id="dark" type="color" value="#1b2a41"></label>
+        <label>Light <input id="light" type="color" value="#f4d35e"></label>
+      </div>
+      <p id="color-note" class="note" role="status" hidden></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Video</legend>
+      <label for="length">Length</label>
+      <select id="length">
+        <option value="0" id="loop-length">One seamless loop</option>
+        <option value="5">5 s</option>
+        <option value="10">10 s</option>
+        <option value="30">30 s</option>
+      </select>
+    </fieldset>
+    <button id="download" type="button">Download video</button>
+    <p id="export-note" class="note" role="status" hidden></p>
+    <p class="fine-print">Everything runs in this page and nothing is uploaded. This is an optical trick, not
+      protection: anyone who compares two frames can recover the text.</p>
+  </section>
+</main>
+<script src="web/core.js"></script>
+<script src="web/mp4.js"></script>
+<script src="web/record.js"></script>
+<script src="web/app.js"></script>
+<script src="web/main.js"></script>
+</body>
+</html>
