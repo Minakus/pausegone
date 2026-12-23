@@ -60,7 +60,7 @@ Three details keep a still clean:
 **Motion** should be high: can two regions be told apart while it plays? **Still** should be low: can tone, contrast or
 sharpness find the text in a frozen frame? "Still" is the average over many frames. "Worst still" is the worst
 of about 100 sampled frames, close to what an unlucky pause shows. Our limit is 0.60. This is `python social_check.py HELLO`: 9:16, 8 seconds,
-default speed, three noise patterns.
+default speed, three noise patterns. Runs differ by about 0.02.
 
 | Grain | Re-encoded to | Motion | Still | Worst still | Size | |
 |---|---|---|---|---|---|---|
