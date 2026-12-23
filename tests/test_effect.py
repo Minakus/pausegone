@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from measure import auc, motion_map, still_auc
+from measure import auc, motion_map, still_scores
 from pausegone import DIRECTIONS, frame, make_noise
 
 # a blocky H, so that the result does not depend on the installed fonts
@@ -34,7 +34,7 @@ def test_shape_and_ground_have_the_same_statistics():
 def test_still_hides_and_motion_reveals(direction):
     axis, sign = DIRECTIONS[direction]
     fs = frames(direction)
-    assert still_auc(fs[::3], MASK, 2) < 0.6
+    assert still_scores(fs[::3], MASK, 2)[0] < 0.6
     found = motion_map(fs[:2], axis, sign)
     assert auc(found, MASK) > 0.98
     assert ((found > 0) == MASK).mean() > 0.95
@@ -43,7 +43,7 @@ def test_still_hides_and_motion_reveals(direction):
 @pytest.mark.parametrize("spoil", [lambda f: f + 0.15 * MASK, lambda f: f * (1 - 0.15 * MASK)])
 def test_the_still_score_can_fail(spoil):
     """Control: a slightly brighter or paler shape is caught, so a low score means something."""
-    assert still_auc([spoil(f) for f in frames()[::3]], MASK, 2) > 0.6
+    assert still_scores([spoil(f) for f in frames()[::3]], MASK, 2)[0] > 0.6
 
 
 def test_loop_has_no_seam():

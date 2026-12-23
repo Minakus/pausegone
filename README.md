@@ -56,27 +56,34 @@ Three details keep a still clean:
 
 ## Does it survive social media?
 
-`social_check.py` re-encodes a clip with x264 and scores the result. A score of 0.5 is guessing and 1.0 is perfect.
+`social_check.py` re-encodes clips with x264 and scores the result. A score of 0.5 is guessing and 1.0 is perfect.
 **Motion** should be high: can two regions be told apart while it plays? **Still** should be low: can tone, contrast or
-sharpness find the text in a frozen frame? This is `python social_check.py HELLO` for 8 seconds of 9:16 video at the default speed. Runs
-differ by about 0.02:
+sharpness find the text in a frozen frame? "Still" is the average over many frames. "Worst still" is the worst
+of about 100 sampled frames, close to what an unlucky pause shows. Our limit is 0.60. This is `python social_check.py HELLO`: 9:16, 8 seconds,
+default speed, three noise patterns.
 
-| Grain | Re-encoded to | Motion | Still | Size | |
-|---|---|---|---|---|---|
-| **12 px** (`social`) | not re-encoded | 1.00 | 0.53 | 0.3 MB | clean |
-| | 720p, 2000 kbit/s | 1.00 | 0.54 | 0.9 MB | clean |
-| | 720p, 800 kbit/s | 1.00 | 0.55 | 0.4 MB | clean |
-| | 480p, 400 kbit/s | 1.00 | 0.70 | 0.3 MB | smudge in stills |
-| | 360p, 250 kbit/s | 1.00 | 0.67 | 0.2 MB | smudge in stills |
-| 6 px (as in `fine`) | 720p, 2000 kbit/s | 1.00 | 0.55 | 0.9 MB | clean |
-| | 720p, 800 kbit/s | 1.00 | 0.67 | 0.5 MB | smudge in stills |
-| 8 px | 720p, 2000 kbit/s | 1.00 | 0.66 | 1.3 MB | smudge in stills |
+| Grain | Re-encoded to | Motion | Still | Worst still | Size | |
+|---|---|---|---|---|---|---|
+| **12 px** (`social`) | not re-encoded | 1.00 | 0.53 | 0.63 | 0.3 MB | some stills above limit |
+| | 720p, 2000 kbit/s | 1.00 | 0.55 | 0.65 | 0.9 MB | some stills above limit |
+| | 720p, 800 kbit/s | 1.00 | 0.55 | 0.65 | 0.4 MB | some stills above limit |
+| | 480p, 400 kbit/s | 1.00 | 0.70 | 0.88 | 0.3 MB | smudge in stills |
+| | 360p, 250 kbit/s | 1.00 | 0.66 | 0.96 | 0.2 MB | smudge in stills |
+| 6 px (as in `fine`) | not re-encoded | 1.00 | 0.54 | 0.60 | 1.1 MB | clean |
+| | 720p, 2000 kbit/s | 1.00 | 0.54 | 0.63 | 0.9 MB | some stills above limit |
+| | 720p, 800 kbit/s | 1.00 | 0.66 | 0.90 | 0.5 MB | smudge in stills |
+| 8 px | 720p, 2000 kbit/s | 1.00 | 0.66 | 0.76 | 1.3 MB | smudge in stills |
 
-- The text stayed readable from motion in every case we tried. What breaks first is the vanishing: at low quality a
-  frozen frame shows a dirtier patch where the text is. We could not read letters in it, but it is no longer nothing.
+- Read "worst still" against the first row. A file that was never re-encoded reaches 0.63 by chance, because random grains
+  sometimes clump near a letter. At 720p, 12 px stays close to that. In its worst frames we saw a few blurred grains at
+  most.
+- Motion scored high in every case we tried. What breaks first is the vanishing. Below 720p, and with 6 px at a low bit
+  rate, most frozen frames show a blurred patch where the text is, and **in the worst ones it starts to take the shape of
+  the letters**. Someone who knows the word can find it.
 - 12 px works well because it becomes exactly 8 px at 720p, which lines up with the encoder's blocks.
-- "Safe for social" means it passed this local test at 720p. We have **not** uploaded clips to any platform, and the bit
-  rates are our guesses. Upload in the highest quality you can and check the result.
+- "Safe for social" means only this: in our local test at 720p, a frozen frame gave away hardly more than the original
+  file. We have **not** uploaded clips to any platform, and the bit rates are our guesses. Upload in the highest quality
+  you can and check the result.
 - The motion score comes from a program. It suggests that people can read the text, but it is not a study with people.
 
 ## Limits
@@ -85,6 +92,8 @@ differ by about 0.02:
   whole loop leaves its outline too. Never use it to hide something private.
 - It is hard on some eyes. The default speed is slow, the page does not start by itself when your system asks for reduced
   motion, and you should keep the clips short. It has not been tested for photosensitivity.
+- Arabic, Hebrew, Hindi, Thai and other scripts whose letters join, stack or run right to left, and combined emoji, need the Raqm library on
+  the command line. Some Pillow builds lack it, and then the command stops and says so. The page draws them itself.
 - People who use a screen reader get nothing from the video. Put the text in the caption.
 - The page saves MP4 in browsers that can encode H.264 with WebCodecs. Others record in real time, often as WebM, and can
   drop frames. We tested the page in Chrome on Windows only.

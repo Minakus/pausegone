@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from mask import text_mask
-from measure import auc, decode, motion_map, still_auc
+from measure import auc, decode, motion_map, still_scores
 from pausegone import GRAINS, PRESETS, SIZES, render
 
 # (short side in px, video bit rate in kbit/s): our own guesses, not published platform settings
@@ -28,18 +28,18 @@ def recompress(src, dst, size, short, kbps):
 
 
 def score(path, mask, w, h, hold):
-    """(motion AUC from a quarter second or so, still AUC over the clip)."""
+    """(motion, average still, worst still) as AUC."""
     rows, cols = mask.shape
     moving = decode(path, cols, rows, hold)
     windows = [moving[i:i + 5] for i in range(5, len(moving) - 5, 10)]
     motion = np.mean([auc(motion_map(win), mask) for win in windows])
     big = mask[np.arange(h) * rows // h][:, np.arange(w) * cols // w]
-    stills = decode(path, w, h, hold * 6)
-    return float(motion), float(still_auc(stills, big, max(1, round(2 * w / cols))))
+    stills = decode(path, w, h, 2 * hold + 1)  # lands on every phase of a step
+    return float(motion), *still_scores(stills, big, max(1, round(2 * w / cols)))
 
 
-def check(text, ratio, grain, hold, seconds=8, seed=1):
-    """Rows of (level, motion, still, megabytes) for the original and each re-encode."""
+def check(text, ratio, grain, hold, seed=1, seconds=8):
+    """Rows of (level, motion, still, worst still, megabytes) for the original and each re-encode."""
     size = SIZES[ratio]
     mask = text_mask(text, size[0] // grain, size[1] // grain)
     with tempfile.TemporaryDirectory() as folder:
@@ -53,24 +53,44 @@ def check(text, ratio, grain, hold, seconds=8, seed=1):
     return rows
 
 
-def verdict(motion, still):
-    if motion < READABLE:
+def combine(runs):
+    """Merge the same check over several random seeds: average everything, but keep the worst still."""
+    for level in zip(*runs):
+        motion, still, worst, mb = np.array([row[1:] for row in level]).T
+        yield level[0][0], motion.mean(), still.mean(), worst.max(), mb.mean()
+
+
+def verdict(motion, still, worst):
+    motion, still, worst = (round(float(v), 2) for v in (motion, still, worst))  # judge what is printed
+    if not motion >= READABLE:
         return "text lost"
-    return "clean" if still <= HIDDEN else "smudge in stills"
+    if still > HIDDEN:
+        return "smudge in stills"
+    return "clean" if worst <= HIDDEN else "some stills above limit"
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("text", nargs="?", default="HELLO")
     p.add_argument("--ratio", choices=SIZES, default="9:16")
     p.add_argument("--grain", type=int, nargs="+", default=[6, 8, 12, 20], choices=GRAINS)
     p.add_argument("--hold", type=int, default=PRESETS["social"]["hold"])
-    a = p.parse_args()
-    print("| grain | encode | motion | still | MB | verdict |\n|---|---|---|---|---|---|")
-    with ThreadPoolExecutor(4) as pool:
-        for grain, rows in zip(a.grain, pool.map(lambda g: check(a.text, a.ratio, g, a.hold), a.grain)):
-            for name, motion, still, mb in rows:
-                print(f"| {grain} px | {name} | {motion:.2f} | {still:.2f} | {mb:.1f} | {verdict(motion, still)} |")
+    p.add_argument("--seeds", type=int, default=3, help="how many different noise patterns to try")
+    a = p.parse_args(argv)
+    if a.seeds < 1 or not 1 <= a.hold <= 15:
+        p.error("use --hold 1..15 and at least one seed")
+    try:
+        for g in a.grain:
+            text_mask(a.text, SIZES[a.ratio][0] // g, SIZES[a.ratio][1] // g)
+    except ValueError as error:
+        p.error(str(error))
+    print("| grain | encode | motion | still | worst still | MB | verdict |\n|---|---|---|---|---|---|---|")
+    with ThreadPoolExecutor(8) as pool:
+        jobs = {g: [pool.submit(check, a.text, a.ratio, g, a.hold, seed) for seed in range(1, a.seeds + 1)] for g in a.grain}
+        for grain, runs in jobs.items():
+            for name, motion, still, worst, mb in combine([job.result() for job in runs]):
+                print(f"| {grain} px | {name} | {motion:.2f} | {still:.2f} | {worst:.2f} | {mb:.1f} "
+                      f"| {verdict(motion, still, worst)} |", flush=True)
 
 
 if __name__ == "__main__":

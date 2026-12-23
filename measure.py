@@ -31,11 +31,14 @@ def still_clues(gray, r):
     return {"tone": tone, "contrast": contrast, "sharpness": box(edges, r)}
 
 
-def still_auc(frames, mask, r):
-    """Worst clue. Averaged over frames so that one lucky pattern does not decide."""
-    runs = [{k: auc(v, mask) for k, v in still_clues(f, r).items()} for f in frames]
-    means = {k: np.mean([run[k] for run in runs]) for k in runs[0]}
-    return 0.5 + max(abs(v - 0.5) for v in means.values())
+def still_scores(frames, mask, r):
+    """(average, worst single frame), each for its most telling clue.
+
+    The average is steady. The worst frame is what an unlucky pause shows; chance alone lifts it a little.
+    """
+    k = max(1, r // 4)  # the clues are smooth over r pixels, so a sparse sample is enough
+    runs = np.array([[auc(v[::k, ::k], mask[::k, ::k]) for v in still_clues(f, r).values()] for f in frames])
+    return (0.5 + float(np.abs(runs.mean(axis=0) - 0.5).max()), 0.5 + float(np.abs(runs - 0.5).max()))
 
 
 def motion_map(frames, axis=0, sign=-1, r=2):
@@ -52,4 +55,4 @@ def decode(path, width, height, every=1, count=None, flags="area"):
     cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vf", vf, "-fps_mode", "passthrough"]
     cmd += ["-frames:v", str(count)] if count else []
     raw = subprocess.run([*cmd, "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
-    return np.frombuffer(raw, np.uint8).reshape(-1, height, width).astype(float)
+    return np.frombuffer(raw, np.uint8).reshape(-1, height, width).astype(np.float32)
