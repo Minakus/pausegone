@@ -1,0 +1,102 @@
+# Pausegone
+
+**Make a video whose text is visible only while it plays. Pause it, or take a screenshot, and only static is left.**
+
+> [!WARNING]
+> The image below moves. Moving static can cause dizziness or nausea, and flicker can trigger seizures in people with
+> photosensitive epilepsy. Warn your viewers too.
+
+![Static that spells HELLO while it moves. When the player bar says Paused, the word is gone.](docs/demo.gif)
+
+Nothing is faded out when the bar says "Paused". It is the last frame of the same animation, held still.
+
+## Start
+
+**In the browser:** download this repository and open `index.html`. There is nothing to install or build, and nothing is
+uploaded. Type a text or drop a logo, press Pause to test it, then press "Download video".
+
+**On the command line:** you need Python 3.10+ and [ffmpeg](https://ffmpeg.org/) on your PATH.
+
+```
+pip install -r requirements.txt
+python pausegone.py "PRESS PAUSE"
+```
+
+This writes `pausegone.mp4`, 1080x1920, one seamless loop of 16 seconds.
+
+```
+python pausegone.py "HELLO" --ratio 1:1 --seconds 6 -o hello.mp4
+python pausegone.py "WAIT FOR IT" --ratio 16:9 --direction left --colors "#5b1647" "#ffc2d1"
+python pausegone.py --image logo.png --preset fine -o logo.webm
+```
+
+| Setting | Values | Note |
+|---|---|---|
+| `--ratio` | `9:16`, `1:1`, `16:9` | 1080 px on the short side |
+| `--preset` | `social`, `fine` | 12 px grain made to be re-encoded, or 6 px grain for more text |
+| `--grain` | 4 to 30 px | bigger survives more, smaller fits more text |
+| `--hold` | 1 to 15 | video frames per step; higher is slower. The default is 3, ten steps a second |
+| `--direction` | `up`, `down`, `left`, `right` | where the text's static moves |
+
+Short, thick words work best. Both versions warn you when the strokes get too thin to read.
+
+## How it works
+
+Every grain is a coin flip between two colors. Inside the letters the static slides one way, around them it slides the
+other way at the same speed. A single frame is therefore evenly random everywhere. Your eye groups grains that move
+together, and that grouping is the only place where the text exists.
+
+![Left: one frame, plain static. Right: what comparing four frames in a row recovers, the word HELLO.](docs/motion.png)
+
+Three details keep a still clean:
+
+- The letters are drawn on the grain grid, so no grain is ever cut by an outline.
+- The static never repeats inside a frame. A repeat would line up inside the letters and break around them.
+- Text and ground move at the same speed, so a video encoder has less reason to treat them differently.
+
+## Does it survive social media?
+
+`social_check.py` re-encodes a clip with x264 and scores the result. A score of 0.5 is guessing and 1.0 is perfect.
+**Motion** should be high: can two regions be told apart while it plays? **Still** should be low: can tone, contrast or
+sharpness find the text in a frozen frame? This is `python social_check.py HELLO` for 8 seconds of 9:16 video at the default speed. Runs
+differ by about 0.02:
+
+| Grain | Re-encoded to | Motion | Still | Size | |
+|---|---|---|---|---|---|
+| **12 px** (`social`) | not re-encoded | 1.00 | 0.53 | 0.3 MB | clean |
+| | 720p, 2000 kbit/s | 1.00 | 0.54 | 0.9 MB | clean |
+| | 720p, 800 kbit/s | 1.00 | 0.55 | 0.4 MB | clean |
+| | 480p, 400 kbit/s | 1.00 | 0.70 | 0.3 MB | smudge in stills |
+| | 360p, 250 kbit/s | 1.00 | 0.67 | 0.2 MB | smudge in stills |
+| 6 px (as in `fine`) | 720p, 2000 kbit/s | 1.00 | 0.55 | 0.9 MB | clean |
+| | 720p, 800 kbit/s | 1.00 | 0.67 | 0.5 MB | smudge in stills |
+| 8 px | 720p, 2000 kbit/s | 1.00 | 0.66 | 1.3 MB | smudge in stills |
+
+- The text stayed readable from motion in every case we tried. What breaks first is the vanishing: at low quality a
+  frozen frame shows a dirtier patch where the text is. We could not read letters in it, but it is no longer nothing.
+- 12 px works well because it becomes exactly 8 px at 720p, which lines up with the encoder's blocks.
+- "Safe for social" means it passed this local test at 720p. We have **not** uploaded clips to any platform, and the bit
+  rates are our guesses. Upload in the highest quality you can and check the result.
+- The motion score comes from a program. It suggests that people can read the text, but it is not a study with people.
+
+## Limits
+
+- **This is an optical trick, not protection.** Two frames are enough for a program to recover the text, and averaging a
+  whole loop leaves its outline too. Never use it to hide something private.
+- It is hard on some eyes. The default speed is slow, the page does not start by itself when your system asks for reduced
+  motion, and you should keep the clips short. It has not been tested for photosensitivity.
+- People who use a screen reader get nothing from the video. Put the text in the caption.
+- The page saves MP4 in browsers that can encode H.264 with WebCodecs. Others record in real time, often as WebM, and can
+  drop frames. We tested the page in Chrome on Windows only.
+
+## Similar work
+
+The effect is not new. [brantagames/noise-shader](https://github.com/brantagames/noise-shader) is a shader for a related
+effect, [unscreenshottable.vercel.app](https://unscreenshottable.vercel.app/?text=Hello) shows your text live in the
+browser, and [this Hacker News thread](https://news.ycombinator.com/item?id=45284311) has more versions and good
+criticism. Use those if you want a shader or a link to share. Pausegone is for when you want a video file, a logo, or
+numbers on what compression does to it.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [good first issues](docs/good-first-issues.md). MIT license. Author: Minakus.
