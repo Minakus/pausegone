@@ -1,7 +1,10 @@
 # Author: Minakus
 """Turn text or a logo into a boolean mask with one cell per noise grain."""
+import re
+import unicodedata
+
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 
 FONTS = ("arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf")
 FILL_W, FILL_H = 0.88, 0.80  # share of the frame the shape may occupy
@@ -16,6 +19,22 @@ def load_font(size, path=None):
         except OSError:
             continue
     return ImageFont.load_default(size)
+
+
+def simple_text(text):
+    """Without Raqm, Pillow draws one character after another. Refuse text for which that is wrong."""
+    if features.check("raqm"):
+        return text
+    text = re.sub("[\u00ad\u200b\u200e\u202a\u202c\u2060\u2066\u2069\ufe0e\ufe0f\ufeff]", "", text)  # invisible, harmless
+
+    def needs_shaping(c):
+        return (unicodedata.bidirectional(c) in ("R", "AL", "AN") or unicodedata.category(c) in ("Mn", "Mc", "Me", "Cf")
+                or unicodedata.name(c, "").startswith(("MONGOLIAN", "PHAGS-PA", "HANGUL CHOSEONG", "HANGUL JUNGSEONG",
+                                                       "HANGUL JONGSEONG", "EMOJI MODIFIER", "REGIONAL INDICATOR")))
+    if any(map(needs_shaping, text)):
+        raise ValueError("this Pillow has no Raqm, so it cannot join or order these characters; "
+                         "open index.html instead, the browser draws them correctly")
+    return text
 
 
 def check_glyphs(text, font):
@@ -48,7 +67,7 @@ def wrap(text, font, width):
 
 def text_mask(text, cols, rows, font_path=None):
     """Largest text that fits, drawn straight onto the grain grid."""
-    text = text.strip()
+    text = simple_text(unicodedata.normalize("NFC", text)).strip()
     if not text:
         raise ValueError("nothing to draw: the text is empty")
     check_glyphs(text, load_font(40, font_path))
@@ -69,13 +88,28 @@ def text_mask(text, cols, rows, font_path=None):
     font, lines, box, size = best
     at = ((cols - box[0] - box[2]) / 2, (rows - box[1] - box[3]) / 2)
     draw.multiline_text(at, lines, fill=255, font=font, align="center", spacing=size * 0.15)
-    return np.asarray(img) > 127
+    mask = np.asarray(img) > 127
+    if not mask.any():
+        raise ValueError("nothing to draw: the text has no visible characters")
+    return mask
+
+
+def upright(src):
+    """Turn a photo the way its EXIF tag says. Pillow raises SyntaxError for damaged data."""
+    try:
+        src.load()
+    except SyntaxError as error:
+        raise ValueError(f"the image is damaged: {error}") from error
+    try:
+        return ImageOps.exif_transpose(src)
+    except SyntaxError:
+        return src  # an unreadable tag; browsers ignore it as well
 
 
 def image_mask(path, cols, rows):
     """Transparent images use their alpha; flat ones use whatever differs from the corner."""
     with Image.open(path) as src:
-        img = src.convert("RGBA")
+        img = upright(src).convert("RGBA")
     img = ImageOps.contain(img, (int(cols * FILL_W), int(rows * FILL_H)))
     rgba = np.asarray(img).astype(float)
     if rgba[..., 3].min() < 128:
