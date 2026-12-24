@@ -48,12 +48,42 @@ test("text wraps by word and refuses words that do not fit", () => {
 });
 
 test("masks come from alpha when there is any, otherwise from the corner color", () => {
-  const px = (...v) => Uint8ClampedArray.from(v.flat());
+  const cells = (...v) => [...core.maskFromPixels(Uint8ClampedArray.from(v.flat()), v.length).mask];
   const white = [255, 255, 255, 255], black = [0, 0, 0, 255], clear = [0, 0, 0, 0];
-  assert.deepEqual([...core.maskFromPixels(px(white, black, white))], [0, 1, 0]);
-  assert.deepEqual([...core.maskFromPixels(px(black, white, black))], [0, 1, 0]);
-  assert.deepEqual([...core.maskFromPixels(px(clear, black, clear))], [0, 1, 0]);
-  assert.deepEqual([...core.maskFromPixels(px(white, white))], [0, 0]);
+  assert.deepEqual(cells(white, black, white), [0, 1, 0]);
+  assert.deepEqual(cells(black, white, black), [0, 1, 0]);
+  assert.deepEqual(cells(clear, black, clear), [0, 1, 0]);
+  assert.deepEqual(cells(white, white), [0, 0]);
+});
+
+// Two blocks on a background, left and right, each 8 cells wide in a 30 x 12 picture.
+function blocks(ground, left, right) {
+  const colorAt = (x, y) => (y < 2 || y > 9 ? ground : x >= 3 && x < 11 ? left : x >= 19 && x < 27 ? right : ground);
+  const rgba = Uint8ClampedArray.from({ length: 30 * 12 * 4 }, (_, i) => colorAt((i >> 2) % 30, Math.floor(i / 120))[i % 4]);
+  const { mask, leftOut } = core.maskFromPixels(rgba, 30);
+  return { mask: [...mask], leftOut };
+}
+const rgb = (...v) => [...v, 255];
+
+for (const [name, ...colors] of [
+  ["navy and orange", rgb(255, 255, 255), rgb(27, 42, 65), rgb(255, 140, 0)],
+  ["navy and yellow", rgb(255, 255, 255), rgb(27, 42, 65), rgb(244, 211, 94)],
+  ["black and sky blue", rgb(255, 255, 255), rgb(0, 0, 0), rgb(120, 190, 255)],
+  ["white and red on dark", rgb(20, 20, 20), rgb(255, 255, 255), rgb(200, 30, 30)],
+  ["navy and cream", rgb(255, 255, 255), rgb(27, 42, 65), rgb(255, 250, 220)],
+  ["red on green of the same brightness", rgb(0, 130, 0), rgb(255, 0, 0), rgb(255, 0, 0)],
+  ["solid and translucent", [0, 0, 0, 0], rgb(27, 42, 65), [255, 140, 0, 90]],
+]) {
+  test(`a logo keeps every color: ${name}`, () => {
+    const whole = blocks(rgb(255, 255, 255), rgb(0, 0, 0), rgb(0, 0, 0));
+    assert.equal(whole.mask.filter(Boolean).length, 128);
+    assert.deepEqual(blocks(...colors), { mask: whole.mask, leftOut: false });
+  });
+}
+
+test("a color too close to the background is reported", () => {
+  const { mask, leftOut } = blocks(rgb(255, 255, 255), rgb(27, 42, 65), rgb(245, 245, 245));
+  assert.deepEqual([mask.filter(Boolean).length, leftOut], [64, true]);
 });
 
 test("contrast follows WCAG", () => {

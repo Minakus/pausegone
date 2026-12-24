@@ -1,10 +1,13 @@
 # Author: Minakus
 """Turn text or a logo into a boolean mask with one cell per noise grain."""
 import re
+import sys
 import unicodedata
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps, features
+
+from shape import split_logo
 
 FONTS = ("arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf")
 FILL_W, FILL_H = 0.88, 0.80  # share of the frame the shape may occupy
@@ -109,24 +112,24 @@ def upright(src):
 def image_mask(path, cols, rows):
     """Transparent images use their alpha; flat ones use whatever differs from the corner."""
     with Image.open(path) as src:
-        img = upright(src).convert("RGBA")
-    img = ImageOps.contain(img, (int(cols * FILL_W), int(rows * FILL_H)))
-    rgba = np.asarray(img).astype(float)
-    if rgba[..., 3].min() < 128:
-        shape = rgba[..., 3] > 127
-    else:
-        luma = rgba[..., :3] @ [0.299, 0.587, 0.114]
-        shape = abs(luma - luma[0, 0]) > max(np.ptp(luma) / 2, 8)
+        img = upright(src)
+        if img.mode.startswith("I"):  # 16-bit gray, which convert() would clip to white
+            deep = np.asarray(img)
+            img = Image.fromarray((deep // (257 if deep.max() > 255 else 1)).clip(0, 255).astype(np.uint8))
+        img = img.convert("RGBA")
+    fit = min(int(cols * FILL_W) / img.width, int(rows * FILL_H) / img.height)
+    size = round(img.width * fit), round(img.height * fit)
+    if 0 in size:
+        raise ValueError("the picture is too long and thin for this frame: crop it closer to the shape")
+    rgba = np.asarray(img.resize(size)).astype(int)
+    clear = rgba[..., 3].min() < 128
+    shape, left_out = split_logo(rgba[..., 3] if clear else abs(rgba - rgba[0, 0])[..., :3].max(-1))
     mask = np.zeros((rows, cols), bool)
     top, left = (rows - shape.shape[0]) // 2, (cols - shape.shape[1]) // 2
     mask[top:top + shape.shape[0], left:left + shape.shape[1]] = shape
     if not mask.any():
         raise ValueError("no shape found: use a logo with transparency or a plain background")
+    if left_out.sum() > 0.05 * shape.sum():
+        print("warning: parts of the picture are close to its background and were left out; "
+              "if the logo is not whole, use stronger colors or a plain background", file=sys.stderr)
     return mask
-
-
-def thin_share(mask):
-    """Share of the shape that is lost when one grain is shaved off every edge."""
-    p = np.pad(mask, 1)
-    core = p[1:-1, 1:-1] & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
-    return 1 - core.sum() / mask.sum()

@@ -6,6 +6,9 @@
 - The command line refuses scripts it cannot shape without Raqm instead of drawing them wrong.
 - The command line turns JPEG and PNG photos the way their EXIF tag says, as the page already did.
 - Damaged pictures and text without visible characters give a one-line message.
+- Logos keep all their colors. Before, only the color farthest from the background survived, without a word. Colors that are
+  too close to the background are still left out, and both versions now say so.
+- The command line reads 16-bit gray pictures, and explains when a picture is too long and thin for the frame.
 
 ## 0.1.0 (2026-12-23)
 

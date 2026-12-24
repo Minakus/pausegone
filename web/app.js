@@ -39,7 +39,8 @@ function textMask(text, cols, rows) {
   ctx.textBaseline = "middle";
   best.lines.forEach((line, i) =>
     ctx.fillText(line, cols / 2, rows / 2 + (i - (best.lines.length - 1) / 2) * best.size * 1.1));
-  return maskFromPixels(ctx.getImageData(0, 0, cols, rows).data);
+  const { data } = ctx.getImageData(0, 0, cols, rows);
+  return Uint8Array.from({ length: cols * rows }, (_, i) => (data[4 * i + 3] > 127 ? 1 : 0));
 }
 
 function logoMask(image, cols, rows) {
@@ -48,16 +49,16 @@ function logoMask(image, cols, rows) {
   const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
   const ctx = sketch(w, h);
   ctx.drawImage(image, 0, 0, w, h);
-  const small = maskFromPixels(ctx.getImageData(0, 0, w, h).data);
+  const { mask: small, leftOut } = maskFromPixels(ctx.getImageData(0, 0, w, h).data, w);
   const mask = new Uint8Array(cols * rows), left = (cols - w) >> 1, top = (rows - h) >> 1;
   for (let y = 0; y < h; y++) mask.set(small.subarray(y * w, (y + 1) * w), (top + y) * cols + left);
-  return mask;
+  return { mask, leftOut };
 }
 
 function rebuild() {
   const size = SIZES[picked("ratio")], grain = GRAINS[$("grain").value];
   const cols = size[0] / grain, rows = size[1] / grain, text = $("text").value;
-  const mask = logo ? logoMask(logo, cols, rows) : text.trim() ? textMask(text, cols, rows) : null;
+  const { mask, leftOut } = logo ? logoMask(logo, cols, rows) : { mask: text.trim() ? textMask(text, cols, rows) : null };
   const empty = !mask || !mask.includes(1);
   const colors = [$("dark").value, $("light").value];
   const direction = picked("direction"), hold = Number(picked("hold"));
@@ -77,7 +78,8 @@ function rebuild() {
   say("shape-note", logo && empty ? "No shape found. Use a logo with transparency or a plain background."
     : empty && text.trim() ? "That is too long for this frame. Shorten it or use smaller grains."
     : empty ? "Type something, or drop a logo."
-    : thinShare(mask, cols, rows) > 0.9 ? "The strokes are only a grain or two thick, so this will be hard to read. Use fewer or shorter words, or smaller grains." : "");
+    : leftOut ? "Parts of the picture are close to its background and were left out. If the logo is not whole, use stronger colors or a plain background."
+    : thinShare(mask, cols) > 0.9 ? "The strokes are only a grain or two thick, so this will be hard to read. Use fewer or shorter words, or smaller grains." : "");
   say("color-note", readable < 3 ? "These two colors are too close. The text will be hard to see even in motion." : "");
   $("download").disabled = empty || recording;
   step = 0;

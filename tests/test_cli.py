@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageOps, features
 
-from mask import image_mask, text_mask, thin_share
+from mask import image_mask, text_mask
 from pausegone import main
+from shape import thin_share
 from social_check import HIDDEN, READABLE, check, combine, verdict
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")

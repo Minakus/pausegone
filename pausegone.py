@@ -10,7 +10,8 @@ import sys
 import numpy as np
 from PIL import Image
 
-from mask import image_mask, text_mask, thin_share
+from mask import image_mask, text_mask
+from shape import thin_share
 
 FPS = 30
 # every size below is a whole number of these, so the edge never cuts a grain

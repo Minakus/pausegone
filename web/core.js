@@ -52,34 +52,46 @@ function wrapText(text, widthOf, limit) {
   return lines;
 }
 
+// The four neighbours of cell i. Outside the picture there is no such index, so a[j] is undefined.
+const beside = (i, cols) => [i % cols ? i - 1 : -1, (i + 1) % cols ? i + 1 : -1, i - cols, i + cols];
+const grow = (mask, cols) => mask.map((v, i) => (v || beside(i, cols).some((j) => mask[j]) ? 1 : 0));
+
 // Transparent images use their alpha; flat ones use whatever differs from the corner.
-function maskFromPixels(rgba) {
+// Half of the strongest color is the limit that puts soft edges in the right place. Paler colors count
+// when they stand apart from it or when they are flat; a slope next to it is an edge or a shadow.
+function maskFromPixels(rgba, cols) {
   const count = rgba.length / 4;
-  const luma = new Float32Array(count);
-  let clear = false, low = 255, high = 0;
-  for (let i = 0; i < count; i++) {
-    luma[i] = 0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2];
-    low = Math.min(low, luma[i]);
-    high = Math.max(high, luma[i]);
-    clear = clear || rgba[4 * i + 3] < 128;
+  let clear = false;
+  for (let i = 3; i < rgba.length; i += 4) clear = clear || rgba[i] < 128;
+  const ink = Uint8Array.from({ length: count }, (_, i) => (clear ? rgba[4 * i + 3]
+    : Math.max(...[0, 1, 2].map((k) => Math.abs(rgba[4 * i + k] - rgba[k])))));
+  const highest = (test) => ink.reduce((top, v, i) => (v > top && test(v, i) ? v : top), 0);
+  const half = Math.max(highest(() => true) / 2, 8);
+  const onRim = (i) => i < cols || i >= count - cols || i % cols === 0 || (i + 1) % cols === 0;
+  const ground = Math.max(12, 2 * highest((v, i) => v <= half && onRim(i))); // paper in a photo is not one even color
+  const joined = ink.map((v) => (v > half ? 1 : 0));
+  const queue = [...joined.keys()].filter((i) => joined[i]);
+  for (const i of queue) {
+    for (const j of beside(i, cols)) {
+      if (joined[j] || !(ink[j] > ground)) continue;
+      joined[j] = 1;
+      queue.push(j);
+    }
   }
-  const gap = Math.max((high - low) / 2, 8);
-  return Uint8Array.from(luma, (v, i) =>
-    (clear ? rgba[4 * i + 3] > 127 : Math.abs(v - luma[0]) > gap) ? 1 : 0);
+  const flat = ink.map((v, i) => (v > ground && v <= half
+    && beside(i, cols).every((j) => Math.abs((ink[j] || 0) - v) < 12) ? 1 : 0));
+  const pale = ink.map((v, i) => (flat[i] || (v > Math.max(ground, 24) && !joined[i]) ? 1 : 0));
+  const near = grow(grow(pale, cols), cols), soft = Math.max(ground, highest((v, i) => pale[i]) / 2);
+  const mask = ink.map((v, i) => (v > half || flat[i] || (near[i] && v > soft) ? 1 : 0));
+  const seen = grow(grow(mask, cols), cols), size = (a) => a.reduce((sum, v) => sum + v, 0);
+  return { mask, leftOut: size(ink.map((v, i) => (v > 8 && !seen[i] ? 1 : 0))) > 0.05 * size(mask) };
 }
 
 // Share of the shape that is lost when one grain is shaved off every edge. Above 0.9 letters
 // stopped being readable in our motion maps.
-function thinShare(mask, cols, rows) {
-  let all = 0, core = 0;
-  const at = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && mask[y * cols + x];
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      if (!at(x, y)) continue;
-      all++;
-      if (at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1)) core++;
-    }
-  }
+function thinShare(mask, cols) {
+  const all = mask.filter(Boolean).length;
+  const core = mask.filter((v, i) => v && beside(i, cols).every((j) => mask[j])).length;
   return all ? 1 - core / all : 1;
 }
 
