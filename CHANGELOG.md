@@ -8,6 +8,7 @@
 - Damaged pictures and text without visible characters give a one-line message.
 - Logos keep all their colors. Before, only the color farthest from the background survived, without a word. Colors that are
   too close to the background are still left out, and both versions now say so.
+- The page refuses pictures that were cut short. Before, it used the part it could read.
 - The command line reads 16-bit gray pictures, and explains when a picture is too long and thin for the frame.
 
 ## 0.1.0 (2026-12-23)

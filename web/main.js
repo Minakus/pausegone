@@ -8,12 +8,14 @@ async function loadLogo(file) {
   image.src = URL.createObjectURL(file);
   try {
     await image.decode();
+    // decode() is happy with half a file. This is not, but it cannot read SVG, where decode() is strict enough.
+    if (file.type !== "image/svg+xml") (await createImageBitmap(file)).close();
     logo = image;
     $("logo-name").textContent = file.name;
     $("logo-clear").hidden = false;
     rebuild();
   } catch {
-    say("shape-note", `${file.name} could not be read as an image. Try a PNG, JPG or SVG.`);
+    say("shape-note", `${file.name} is damaged or not an image. Try another PNG, JPG or SVG.`);
   }
   URL.revokeObjectURL(image.src);
 }

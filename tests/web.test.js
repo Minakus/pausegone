@@ -1,6 +1,9 @@
 // Author: Minakus
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const core = require("../web/core.js");
 const { muxMp4 } = require("../web/mp4.js");
 
@@ -84,6 +87,37 @@ for (const [name, ...colors] of [
 test("a color too close to the background is reported", () => {
   const { mask, leftOut } = blocks(rgb(255, 255, 255), rgb(27, 42, 65), rgb(245, 245, 245));
   assert.deepEqual([mask.filter(Boolean).length, leftOut], [64, true]);
+});
+
+// main.js in a pretend page whose <img> accepts everything, as Chrome does with half a file.
+function page(strictDecoder) {
+  const element = () => ({ addEventListener() {}, dataset: {} });
+  const parts = {}, notes = [];
+  const context = vm.createContext({ ...core, notes, logo: null, playing: false, calm: element(),
+    $: (id) => (parts[id] ??= element()), say: (id, text) => notes.push(text), addEventListener() {},
+    document: { querySelector: element, querySelectorAll: () => [] }, URL: { createObjectURL: () => "", revokeObjectURL() {} },
+    Image: class { async decode() {} }, createImageBitmap: strictDecoder,
+    rebuild() {}, setPlaying() {}, tick() {}, download() {}, requestAnimationFrame() {} });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../web/main.js"), "utf8"), context);
+  return context;
+}
+
+test("a picture that was cut short is refused with a message", async () => {
+  const cut = page(async () => { throw new Error("The source image could not be decoded."); });
+  await cut.loadLogo({ name: "half.png", type: "image/png" });
+  assert.equal(cut.logo, null);
+  assert.match(cut.notes.join(), /half\.png is damaged/);
+});
+
+test("whole pictures load, and SVG skips the check that can not read it", async () => {
+  let checked = 0;
+  const whole = page(async () => ({ close() { checked++; } }));
+  for (const type of ["image/png", "image/svg+xml"]) {
+    whole.logo = null;
+    await whole.loadLogo({ name: "logo", type });
+    assert.ok(whole.logo, type);
+  }
+  assert.deepEqual([checked, whole.notes.length], [1, 0]);
 });
 
 test("contrast follows WCAG", () => {
