@@ -39,7 +39,7 @@ python pausegone.py --image logo.png --preset fine -o logo.webm
 | `--direction` | `up`, `down`, `left`, `right` | where the text's static moves |
 
 Short, thick words work best. Both versions warn you when the strokes get too thin to read, when the two colors
-are too close, and when part of a logo is left out.
+are too close, and when more than a small part of a logo is left out.
 
 ## How it works
 
@@ -91,9 +91,10 @@ default speed, three noise patterns. Runs differ by about 0.02.
 
 - **This is an optical trick, not protection.** Two frames are enough for a program to recover the text, and averaging a
   whole loop leaves its outline too. Never use it to hide something private.
-- A logo becomes one flat shape. Every color that differs from the background counts, so colors that touch melt together.
-  Use transparency or one plain background: colors very close to it and soft shadows are left out, and a photo or a strong
-  gradient behind the logo ends up in the shape.
+- A logo becomes one flat shape. Every color that differs from the background counts, however pale it is next to the others,
+  so colors that touch melt together. Use transparency or one plain background: colors very close to it and soft shadows are
+  left out. A wide, blurry shadow, a photo or a strong gradient behind the logo can end up in the shape.
+- Start from a large picture. A small, strongly compressed JPEG brings specks around its letters, and they count as shape.
 - It is hard on some eyes. The default speed is slow, the page does not start by itself when your system asks for reduced
   motion, and you should keep the clips short. It has not been tested for photosensitivity.
 - Arabic, Hebrew, Hindi, Thai and other scripts whose letters join, stack or run right to left, and combined emoji, need the Raqm library on
