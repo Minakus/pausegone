@@ -121,7 +121,7 @@ def image_mask(path, cols, rows):
     size = round(img.width * fit), round(img.height * fit)
     if 0 in size:
         raise ValueError("the picture is too long and thin for this frame: crop it closer to the shape")
-    rgba = np.asarray(img.resize(size)).astype(int)
+    rgba = np.asarray(img.resize(size, Image.HAMMING)).astype(int)  # the default filter draws faint halos
     clear = rgba[..., 3].min() < 128
     shape, left_out = split_logo(rgba[..., 3] if clear else abs(rgba - rgba[0, 0])[..., :3].max(-1))
     mask = np.zeros((rows, cols), bool)

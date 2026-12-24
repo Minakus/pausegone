@@ -56,33 +56,40 @@ function wrapText(text, widthOf, limit) {
 const beside = (i, cols) => [i % cols ? i - 1 : -1, (i + 1) % cols ? i + 1 : -1, i - cols, i + cols];
 const grow = (mask, cols) => mask.map((v, i) => (v || beside(i, cols).some((j) => mask[j]) ? 1 : 0));
 
+// Add every cell that can be reached from `cells`; may(i, j) says whether the walk can go from i to its neighbour j.
+function spread(cells, cols, may) {
+  const queue = [...cells.keys()].filter((i) => cells[i]);
+  for (const i of queue) {
+    for (const j of beside(i, cols)) {
+      if (cells[j] !== 0 || !may(i, j)) continue;
+      cells[j] = 1;
+      queue.push(j);
+    }
+  }
+  return cells;
+}
+
 // Transparent images use their alpha; flat ones use whatever differs from the corner.
-// Half of the strongest color is the limit that puts soft edges in the right place. Paler colors count
-// when they stand apart from it or when they are flat; a slope next to it is an edge or a shadow.
+// An edge belongs where half of its own color is reached, and a logo can have several colors. So every cell looks
+// up the slope it is on: it counts when it has more than half of the ink at the top. A gap ends the climb, so a
+// stronger color next to it does not matter. A soft shadow leads up to the shape that casts it and stays out.
 function maskFromPixels(rgba, cols) {
   const count = rgba.length / 4;
   let clear = false;
   for (let i = 3; i < rgba.length; i += 4) clear = clear || rgba[i] < 128;
   const ink = Uint8Array.from({ length: count }, (_, i) => (clear ? rgba[4 * i + 3]
     : Math.max(...[0, 1, 2].map((k) => Math.abs(rgba[4 * i + k] - rgba[k])))));
-  const highest = (test) => ink.reduce((top, v, i) => (v > top && test(v, i) ? v : top), 0);
-  const half = Math.max(highest(() => true) / 2, 8);
   const onRim = (i) => i < cols || i >= count - cols || i % cols === 0 || (i + 1) % cols === 0;
-  const ground = Math.max(12, 2 * highest((v, i) => v <= half && onRim(i))); // paper in a photo is not one even color
-  const joined = ink.map((v) => (v > half ? 1 : 0));
-  const queue = [...joined.keys()].filter((i) => joined[i]);
-  for (const i of queue) {
-    for (const j of beside(i, cols)) {
-      if (joined[j] || !(ink[j] > ground)) continue;
-      joined[j] = 1;
-      queue.push(j);
-    }
+  const half = ink.reduce((most, v) => Math.max(most, v), 0) / 2;
+  const rim = ink.map((v) => (v > half ? 0 : v)).filter((_, i) => onRim(i)).sort();
+  const paper = Math.min(3 * rim[rim.length >> 1], half); // in a photo it is uneven and has specks
+  let top = ink;
+  for (let n = Math.max(2, Math.round(Math.max(cols, count / cols) / 20)); n > 0; n--) {
+    const last = top;
+    top = last.map((v, i) => beside(i, cols).reduce((most, j) => (ink[j] > ink[i] && last[j] > most ? last[j] : most), v));
   }
-  const flat = ink.map((v, i) => (v > ground && v <= half
-    && beside(i, cols).every((j) => Math.abs((ink[j] || 0) - v) < 12) ? 1 : 0));
-  const pale = ink.map((v, i) => (flat[i] || (v > Math.max(ground, 24) && !joined[i]) ? 1 : 0));
-  const near = grow(grow(pale, cols), cols), soft = Math.max(ground, highest((v, i) => pale[i]) / 2);
-  const mask = ink.map((v, i) => (v > half || flat[i] || (near[i] && v > soft) ? 1 : 0));
+  const mask = ink.map((v, i) => (v > Math.max(6, paper) && top[i] > 12 && 2 * v > top[i] ? 1 : 0));
+  spread(mask, cols, (i, j) => ink[j] >= ink[i]); // where two colors touch, the paler one is on a slope as well
   const seen = grow(grow(mask, cols), cols), size = (a) => a.reduce((sum, v) => sum + v, 0);
   return { mask, leftOut: size(ink.map((v, i) => (v > 8 && !seen[i] ? 1 : 0))) > 0.05 * size(mask) };
 }

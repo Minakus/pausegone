@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
-from mask import image_mask
+from mask import image_mask, load_font
 
 NAVY, WHITE = (27, 42, 65), (255, 255, 255)
 PAIRS = {"navy orange": (WHITE, NAVY, (255, 140, 0)), "navy yellow": (WHITE, NAVY, (244, 211, 94)),
@@ -37,10 +37,57 @@ def test_every_color_becomes_shape(tmp_path, capsys, ground, left, right, ext):
     assert not capsys.readouterr().err
 
 
+def named(ground, left, right, box=None, gap=0):
+    """A disc and a word. The word stands on the ground, or it is cut out of a box. gap=0 leaves no margin around it."""
+    img = Image.new("RGB", (2400, 1200), ground)
+    pen = ImageDraw.Draw(img)
+    pen.ellipse((gap, 300, gap + 600, 900), fill=left)
+    if box:
+        pen.rectangle(box, fill=right)
+    pen.text((2400 - gap, 600), "ACME", fill=ground if box else right, font=load_font(480), anchor="rm")
+    img = img if gap else img.crop((0, 300, 2400, 900))
+    return img.resize((img.width // 2, img.height // 2), Image.LANCZOS)
+
+
+# How much the second color differs from the background, as a share of the first: 7 % to 95 %.
+SECOND = [(255 - round(228 * share),) * 3 for share in (0.07, 0.1, 0.15, 0.25, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7, 0.8, 0.95)]
+LAYOUTS = {"word": dict(gap=100), "cut out of a box": dict(gap=140, box=(900, 300, 2320, 900)),
+           "box that touches": dict(gap=140, box=(600, 300, 2320, 900)), "no margin": {}}
+
+
+@pytest.mark.parametrize("grid", [(90, 160), (180, 320)], ids=["social", "fine"])
+@pytest.mark.parametrize("layout", LAYOUTS.values(), ids=LAYOUTS)
+def test_the_strength_of_a_second_color_does_not_matter(tmp_path, capsys, layout, grid):
+    def found(color):
+        named(WHITE, NAVY, color, **layout).save(tmp_path / "logo.png")
+        return image_mask(tmp_path / "logo.png", *grid)
+    whole = found(NAVY)
+    second = whole & (np.arange(grid[0]) > grid[0] * 0.42)
+    lost = {color[0]: round((second & ~found(color)).sum() / second.sum(), 2) for color in SECOND}
+    assert max(lost.values()) < 0.08, lost  # a cell that an edge cuts in half may round either way
+    assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("ground,left,right", [(WHITE, "black", (115, 115, 115)), (WHITE, "black", (128, 128, 128)),
+                                               (WHITE, "black", (120, 190, 255)), ((20, 20, 20), WHITE, (130, 130, 130)),
+                                               ((128, 128, 128), WHITE, (190, 190, 190))])
+def test_a_weaker_wordmark_is_whole_in_a_jpeg(tmp_path, ground, left, right):
+    whole = cells(named(ground, left, left, gap=100), tmp_path / "whole.png")
+    found = cells(named(ground, left, right, gap=100), tmp_path / "logo.jpg")
+    assert (found != whole).sum() < 0.04 * whole.sum()
+
+
 def test_colors_that_touch_leave_no_seam(tmp_path):
     whole = cells(draw(WHITE, "black", "black", (300, 150, 1080, 450)), tmp_path / "whole.png")
     found = cells(draw(WHITE, NAVY, (200, 200, 200), (300, 150, 1080, 450)), tmp_path / "logo.png")
     assert (found != whole).sum() < 0.04 * whole.sum()
+
+
+def test_a_gradient_that_fades_is_kept(tmp_path):
+    ink = 255 - np.asarray(draw(WHITE, "black", "black").convert("L")).astype(float)
+    fade = Image.fromarray((255 - ink * np.interp(np.arange(1200), [120, 1080], [1, 0.2])).astype(np.uint8))
+    whole = cells(draw(WHITE, "black", "black"), tmp_path / "whole.png")
+    assert (cells(fade, tmp_path / "logo.png") != whole).sum() < 0.04 * whole.sum()
 
 
 def test_thin_pale_strokes_are_kept(tmp_path):
@@ -59,15 +106,18 @@ def test_a_translucent_color_counts(tmp_path):
     assert (found != whole).sum() < 0.04 * whole.sum()
 
 
-def test_a_soft_shadow_stays_out(tmp_path):
+@pytest.mark.parametrize("grid", [(90, 160), (180, 320), (270, 480)], ids=["social", "fine", "4 px"])
+def test_a_soft_shadow_stays_out(tmp_path, grid):
     ink = draw("black", "white", "white").convert("L")
     shadow = Image.new("L", ink.size)
     shadow.paste(ink.point(lambda v: v * 2 // 5), (14, 14))
     img = Image.new("RGB", ink.size, "white")
     img.paste("black", mask=shadow.filter(ImageFilter.GaussianBlur(14)))
     img.paste(NAVY, mask=ink)
-    whole = cells(draw(WHITE, "black", "black"), tmp_path / "whole.png")
-    assert (cells(img, tmp_path / "logo.png") != whole).sum() < 0.04 * whole.sum()
+    img.save(tmp_path / "logo.png")
+    draw(WHITE, "black", "black").save(tmp_path / "whole.png")
+    whole, found = (image_mask(tmp_path / f"{name}.png", *grid) for name in ("whole", "logo"))
+    assert (found != whole).sum() < 0.04 * whole.sum()
 
 
 def test_uneven_light_on_paper_is_not_shape(tmp_path, capsys):
@@ -76,6 +126,26 @@ def test_uneven_light_on_paper_is_not_shape(tmp_path, capsys):
     img = Image.fromarray((np.asarray(draw(WHITE, NAVY, (255, 140, 0))) * light[..., None]).astype(np.uint8))
     whole = cells(draw(WHITE, "black", "black"), tmp_path / "whole.png")
     assert (cells(img, tmp_path / "photo.png") != whole).sum() < 0.08 * whole.sum()
+    assert "left out" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("grid", [(90, 160), (180, 320)], ids=["social", "fine"])
+def test_specks_in_a_small_scan_are_not_shape(tmp_path, grid):
+    def scan(right, noise):
+        clean = np.asarray(draw(WHITE, NAVY, right).resize((360, 180), Image.LANCZOS)) * 0.92
+        speck = np.random.default_rng(3).normal(0, noise, clean.shape)
+        Image.fromarray((clean + speck).clip(0, 255).astype(np.uint8)).save(tmp_path / "scan.png")
+        return image_mask(tmp_path / "scan.png", *grid)
+    whole = scan(NAVY, 0)
+    assert (scan((128, 128, 128), 8) != whole).sum() < 0.04 * whole.sum()
+
+
+def test_a_pale_tile_that_fills_the_picture_leaves_its_symbol(tmp_path, capsys):
+    tile = Image.new("RGB", (600, 600), "white")
+    ImageDraw.Draw(tile).rounded_rectangle((0, 0, 599, 599), 120, fill=(215, 215, 215))
+    ImageDraw.Draw(tile).ellipse((180, 180, 420, 420), fill=NAVY)
+    found = cells(tile, tmp_path / "tile.png")
+    assert found[80, 45] and found.sum() < 1000
     assert "left out" in capsys.readouterr().err
 
 

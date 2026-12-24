@@ -84,6 +84,30 @@ for (const [name, ...colors] of [
   });
 }
 
+// Blocks 1 and 2 have soft edges: 30 % of the first cell and 70 % of the last one are covered.
+test("the strength of a second color does not matter, also when it touches the first", () => {
+  const cover = [0, 0.3, 1, 1, 1, 1, 0.7, 0], shape = [0, 0, 1, 1, 1, 1, 1, 0];
+  const find = (row) => {
+    const rgba = Uint8ClampedArray.from({ length: 5 * row.length * 4 }, (_, i) =>
+      (i % 4 === 3 ? 255 : 255 - (Math.floor(i / 4 / row.length) % 4 ? row[(i >> 2) % row.length] : 0)));
+    return core.maskFromPixels(rgba, row.length);
+  };
+  for (let ink = 16; ink <= 228; ink += 4) {
+    const apart = find([...cover.map((v) => 228 * v), ...cover.map((v) => ink * v)]);
+    assert.deepEqual([...apart.mask.subarray(32, 48)], [...shape, ...shape], `ink ${ink}`);
+    const joined = find([0, 0, 228, 228, 228, 228, ink, ink, ink, ink, ink, ink * 0.7, ink * 0.3, 0]);
+    assert.deepEqual([...joined.mask.subarray(28, 42)], [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0], `touching, ink ${ink}`);
+    assert.ok(!apart.leftOut && !joined.leftOut);
+  }
+});
+
+test("a soft shadow leads up to its shape and stays out", () => {
+  const row = [0, 0, 0, 228, 228, 228, 228, 80, 55, 30, 12, 4, 0, 0];
+  const rgba = Uint8ClampedArray.from({ length: 5 * 14 * 4 }, (_, i) =>
+    (i % 4 === 3 ? 255 : 255 - (Math.floor(i / 56) % 4 ? row[(i >> 2) % 14] : 0)));
+  assert.deepEqual([...core.maskFromPixels(rgba, 14).mask.subarray(28, 42)], row.map((v) => (v === 228 ? 1 : 0)));
+});
+
 test("a color too close to the background is reported", () => {
   const { mask, leftOut } = blocks(rgb(255, 255, 255), rgb(27, 42, 65), rgb(245, 245, 245));
   assert.deepEqual([mask.filter(Boolean).length, leftOut], [64, true]);
