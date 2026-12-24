@@ -38,8 +38,8 @@ python pausegone.py --image logo.png --preset fine -o logo.webm
 | `--hold` | 1 to 15 | video frames per step; higher is slower. The default is 3, ten steps a second |
 | `--direction` | `up`, `down`, `left`, `right` | where the text's static moves |
 
-Short, thick words work best. Both versions warn you when the strokes get too thin to read or when part of a logo is left
-out.
+Short, thick words work best. Both versions warn you when the strokes get too thin to read, when the two colors
+are too close, and when part of a logo is left out.
 
 ## How it works
 

@@ -14,7 +14,7 @@ FILL_W, FILL_H = 0.88, 0.80  # share of the frame the shape may occupy
 
 
 def load_font(size, path=None):
-    if path:
+    if path is not None:
         return ImageFont.truetype(path, size)
     for name in FONTS:
         try:

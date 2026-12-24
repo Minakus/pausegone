@@ -1,5 +1,10 @@
 # Author: Minakus
-"""Odd text, damaged pictures and social_check arguments, as found by a second reader."""
+"""Odd text, damaged pictures and odd arguments, as found by a second reader."""
+import os
+import shutil
+import subprocess
+import sys
+
 import pytest
 from PIL import Image, features
 
@@ -60,3 +65,36 @@ def test_social_check_explains_bad_input(argv, capsys):
 def test_verdict_matches_the_printed_numbers():
     assert social_check.verdict(float("nan"), 0.5, 0.5) == "text lost"
     assert social_check.verdict(1, 0.5, 0.6049) == "clean"
+
+
+@pytest.mark.parametrize("argv,message", [
+    (["HI", "--hold", "0"], "--hold 1..15"), (["HI", "--hold", "-1"], "--hold 1..15"), (["HI", "--hold", "16"], "--hold 1..15"),
+    (["HI", "--seconds", "0"], "--seconds"), (["HI", "--seconds", "nan"], "--seconds"),
+    (["--image", ""], "No such file"), (["HI", "--font", ""], "cannot open")])
+def test_zero_and_empty_are_not_the_same_as_not_given(argv, message, capsys, tmp_path):
+    with pytest.raises(SystemExit) as stop:
+        pausegone.main([*argv, "-o", str(tmp_path / "x.mp4")])
+    assert message in f"{stop.value.code} {capsys.readouterr().err}"
+
+
+def test_presets_still_fill_what_is_not_given():
+    assert [(a.grain, a.hold) for a in (pausegone.parse_args(["HI"]), pausegone.parse_args(["HI", "--preset", "fine"]),
+                                        pausegone.parse_args(["HI", "--hold", "1", "--grain", "4"]))] == [(12, 3), (6, 2), (4, 1)]
+
+
+@pytest.mark.parametrize("colors,warned", [
+    (["#808080", "#828282"], True), (["#1b2a41", "#1b2a41"], True), (["#ffffff", "#ffff00"], True),
+    (["#0000ff", "#000000"], True), (["#f4d35e", "#1b2a41"], False), (["#5b1647", "#ffc2d1"], False)])
+def test_colors_too_close_are_reported(monkeypatch, capsys, colors, warned):
+    monkeypatch.setattr(pausegone, "render", lambda *args: 1.0)
+    pausegone.main(["HI", "--colors", *colors])
+    assert ("too close" in capsys.readouterr().err) == warned
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+@pytest.mark.parametrize("name", ["\u65e5\u672c.mp4", "\U0001f600.webm", "\u00e7.mp4"])
+def test_a_name_the_terminal_can_not_show_is_no_failure(tmp_path, name):
+    run = subprocess.run([sys.executable, pausegone.__file__, "HI", "--ratio", "1:1", "--seconds", "0.2", "-o", name],
+                         cwd=tmp_path, env={**os.environ, "PYTHONIOENCODING": "ascii"}, capture_output=True, text=True)
+    assert (run.returncode, run.stderr) == (0, "") and "1080x1080" in run.stdout
+    assert (tmp_path / name).stat().st_size > 1000

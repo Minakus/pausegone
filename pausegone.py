@@ -47,10 +47,21 @@ def parse_color(text):
     return tuple(bytes.fromhex(text.lstrip("#")))
 
 
-def encode(frames, cols, rows, size, hold, crf, out):
-    """Pipe one pixel per grain; ffmpeg enlarges it with hard edges."""
+def contrast(a, b):
+    """WCAG contrast ratio of two colors, as in web/core.js."""
+    v = np.array([a, b]) / 255
+    low, high = sorted(np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4) @ [0.2126, 0.7152, 0.0722])
+    return (high + 0.05) / (low + 0.05)
+
+
+def need_ffmpeg():
     if not shutil.which("ffmpeg"):
         raise ValueError("ffmpeg was not found on PATH")
+
+
+def encode(frames, cols, rows, size, hold, crf, out):
+    """Pipe one pixel per grain; ffmpeg enlarges it with hard edges."""
+    need_ffmpeg()
     grow = (f"scale={size[0]}:{size[1]}:flags=neighbor:out_color_matrix=bt709,"
             f"fps={FPS},format=yuv420p")
     codec = (["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", str(crf + 10), "-row-mt", "1"]
@@ -101,7 +112,8 @@ def parse_args(argv):
     p.add_argument("--seed", type=int)
     a = p.parse_args(argv)
     preset = PRESETS[a.preset]
-    a.grain, a.hold = a.grain or preset["grain"], a.hold or preset["hold"]
+    a.grain = a.grain or preset["grain"]
+    a.hold = preset["hold"] if a.hold is None else a.hold  # 0 is a mistake to report, not a missing value
     if not 1 <= a.hold <= 15 or not (a.seconds is None or 0 < a.seconds <= 600):
         p.error("use --hold 1..15, --seconds up to 600")
     if not a.out.lower().endswith((".mp4", ".webm")):
@@ -114,9 +126,11 @@ def main(argv=None):
     size = SIZES[a.ratio]
     cols, rows = size[0] // a.grain, size[1] // a.grain
     try:
-        mask = image_mask(a.image, cols, rows) if a.image else text_mask(a.text, cols, rows, a.font)
+        mask = text_mask(a.text, cols, rows, a.font) if a.image is None else image_mask(a.image, cols, rows)
         if thin_share(mask) > 0.9:  # above this, letters were unreadable in our motion maps
             print("warning: the strokes are thin for this grain; use fewer words or a smaller --grain", file=sys.stderr)
+        if contrast(*a.colors) < 3:
+            print("warning: the two colors are too close; the text will be hard to see even in motion", file=sys.stderr)
         length = render(mask, a.out, size, a.hold, PRESETS[a.preset]["crf"], a.direction,
                         a.colors, a.seconds, a.seed)
     except (OSError, ValueError, Image.DecompressionBombError) as error:
@@ -125,4 +139,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")  # the terminal may lack characters of the file name
     main()

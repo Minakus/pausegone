@@ -10,6 +10,9 @@
   too close to the background are still left out, and both versions now say so.
 - The page refuses pictures that were cut short. Before, it used the part it could read.
 - The command line reads 16-bit gray pictures, and explains when a picture is too long and thin for the frame.
+- The command line warns about two colors that are too close, as the page already did.
+- `--hold 0`, `--image ""` and `--font ""` are errors now instead of being ignored or ending in a traceback.
+- A file name that the terminal cannot show no longer ends in a traceback after the video was written.
 
 ## 0.1.0 (2026-12-23)
 
