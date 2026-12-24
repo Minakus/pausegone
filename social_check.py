@@ -3,6 +3,7 @@
 """Re-encode a Pausegone video the way a social network might, then measure what survives."""
 import argparse
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,7 +12,7 @@ import numpy as np
 
 from mask import text_mask
 from measure import auc, decode, motion_map, still_scores
-from pausegone import GRAINS, PRESETS, SIZES, render
+from pausegone import GRAINS, PRESETS, SIZES, need_ffmpeg, render
 
 # (short side in px, video bit rate in kbit/s): our own guesses, not published platform settings
 LEVELS = {"720p mild": (720, 2000), "720p harsh": (720, 800), "480p harsh": (480, 400), "360p harsh": (360, 250)}
@@ -80,17 +81,19 @@ def main(argv=None):
     if a.seeds < 1 or not 1 <= a.hold <= 15:
         p.error("use --hold 1..15 and at least one seed")
     try:
+        need_ffmpeg()
         for g in a.grain:
             text_mask(a.text, SIZES[a.ratio][0] // g, SIZES[a.ratio][1] // g)
-    except ValueError as error:
-        p.error(str(error))
-    print("| grain | encode | motion | still | worst still | MB | verdict |\n|---|---|---|---|---|---|---|")
-    with ThreadPoolExecutor(8) as pool:
-        jobs = {g: [pool.submit(check, a.text, a.ratio, g, a.hold, seed) for seed in range(1, a.seeds + 1)] for g in a.grain}
-        for grain, runs in jobs.items():
-            for name, motion, still, worst, mb in combine([job.result() for job in runs]):
-                print(f"| {grain} px | {name} | {motion:.2f} | {still:.2f} | {worst:.2f} | {mb:.1f} "
-                      f"| {verdict(motion, still, worst)} |", flush=True)
+        print("| grain | encode | motion | still | worst still | MB | verdict |\n|---|---|---|---|---|---|---|")
+        with ThreadPoolExecutor(8) as pool:
+            jobs = {g: [pool.submit(check, a.text, a.ratio, g, a.hold, seed) for seed in range(1, a.seeds + 1)]
+                    for g in a.grain}
+            for grain, runs in jobs.items():
+                for name, motion, still, worst, mb in combine([job.result() for job in runs]):
+                    print(f"| {grain} px | {name} | {motion:.2f} | {still:.2f} | {worst:.2f} | {mb:.1f} "
+                          f"| {verdict(motion, still, worst)} |", flush=True)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"social_check: {error}")
 
 
 if __name__ == "__main__":

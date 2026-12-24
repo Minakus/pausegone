@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from PIL import Image, features
@@ -98,3 +99,20 @@ def test_a_name_the_terminal_can_not_show_is_no_failure(tmp_path, name):
                          cwd=tmp_path, env={**os.environ, "PYTHONIOENCODING": "ascii"}, capture_output=True, text=True)
     assert (run.returncode, run.stderr) == (0, "") and "1080x1080" in run.stdout
     assert (tmp_path / name).stat().st_size > 1000
+
+
+@pytest.mark.parametrize("script", ["pausegone.py", "social_check.py"])
+def test_missing_ffmpeg_gives_one_line(script):
+    run = subprocess.run([sys.executable, Path(pausegone.__file__).with_name(script), "HI"],
+                         env={**os.environ, "PATH": ""}, capture_output=True, text=True)
+    assert run.returncode == 1 and not run.stdout
+    assert run.stderr.strip().splitlines() == [f"{Path(script).stem}: ffmpeg was not found on PATH"]
+
+
+def test_social_check_explains_a_failing_ffmpeg(monkeypatch):
+    def fail(*args, **kwargs):
+        raise ValueError("ffmpeg failed: Unknown encoder 'libx264'")
+    monkeypatch.setattr(social_check, "need_ffmpeg", lambda: None)
+    monkeypatch.setattr(social_check, "check", fail)
+    with pytest.raises(SystemExit, match="social_check: ffmpeg failed"):
+        social_check.main(["HI", "--grain", "12", "--seeds", "1"])

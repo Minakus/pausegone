@@ -13,6 +13,7 @@
 - The command line warns about two colors that are too close, as the page already did.
 - `--hold 0`, `--image ""` and `--font ""` are errors now instead of being ignored or ending in a traceback.
 - A file name that the terminal cannot show no longer ends in a traceback after the video was written.
+- `social_check.py` explains a missing or failing ffmpeg in one line.
 
 ## 0.1.0 (2026-12-23)
 
